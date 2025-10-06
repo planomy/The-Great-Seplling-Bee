@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spelling Practice Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- This script explicitly tells Tailwind to use the 'class' strategy for dark mode -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        // Set theme on initial load
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark')
+        } else {
+          document.documentElement.classList.remove('dark')
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom styles for better dark mode feedback */
+        .feedback-correct {
+            border-color: #22c55e; /* green-500 */
+            background-color: #f0fdf4; /* green-50 */
+        }
+        .dark .feedback-correct {
+            background-color: #166534; /* A darker green for dark mode */
+        }
+        .feedback-incorrect {
+            border-color: #ef4444; /* red-500 */
+            background-color: #fef2f2; /* red-50 */
+        }
+        .dark .feedback-incorrect {
+            background-color: #991b1b; /* A darker red for dark mode */
+        }
+        .icon {
+            width: 20px;
+            height: 20px;
+        }
+        .definition {
+            font-style: italic;
+            color: #4b5563; /* gray-600 */
+        }
+        .dark .definition {
+            color: #d1d5db; /* gray-300 */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 flex items-center justify-center min-h-screen p-4 transition-colors duration-300">
+    <main class="bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-lg w-full max-w-2xl transform transition-all relative">
+
+        <button id="dark-mode-toggle" class="absolute top-4 right-4 p-2 rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800">
+            <svg id="theme-icon-sun" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+            <svg id="theme-icon-moon" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+
+        <!-- Initial Setup View -->
+        <div id="setup-view">
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800 dark:text-gray-100 text-center">The Great Spelling Bee</h1>
+            <p class="text-gray-600 dark:text-gray-300 text-center mt-2 mb-6">Let's practice some commonly misspelled words!</p>
+            <div class="flex flex-col items-center gap-4">
+                <label for="word-count" class="font-semibold text-gray-700 dark:text-gray-200">How many words would you like to practice?</label>
+                <input type="number" id="word-count" min="1" max="50" value="10" class="w-32 text-center border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                <button id="start-btn" class="w-full sm:w-auto bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-transform transform hover:scale-105">
+                    Start Practice
+                </button>
+            </div>
+        </div>
+
+        <!-- Quiz View -->
+        <div id="quiz-view" class="hidden">
+            <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-6">Type the correct spelling for each highlighted word.</h1>
+             <div id="points-display" class="hidden mb-6 p-4 bg-yellow-100 dark:bg-yellow-900/50 border-l-4 border-yellow-400 text-yellow-800 dark:text-yellow-300 rounded-r-lg">
+                <p class="font-bold text-center text-lg leading-tight"></p>
+                <p class="text-center text-sm mt-2"></p>
+            </div>
+            <div id="quiz-container" class="space-y-6">
+                <!-- Sentences and inputs will be generated here -->
+            </div>
+            <div class="mt-8 flex flex-col sm:flex-row gap-4">
+                 <button id="check-btn" class="w-full bg-green-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-transform transform hover:scale-105">
+                    Check Answers
+                </button>
+                 <button id="reset-btn" class="hidden w-full bg-gray-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-transform transform hover:scale-105">
+                    Practice New Words
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- DATA ---
+        const wordData = [
+            { word: "accommodate", definition: "To provide lodging or sufficient space for. The hotel can accommodate up to 200 guests." },
+            { word: "achieve", definition: "To successfully bring about or reach by effort, skill, or courage. You can achieve anything you set your mind to." },
+            { word: "across", definition: "From one side to the other of a place or area. The chicken ran across the road." },
+            { word: "address", definition: "The details of where a person lives or an organization is situated. Please write your full address on the form." },
+            { word: "affect", definition: "To have an effect on or make a difference to. The cold weather will affect the crops." },
+            { word: "all right", definition: "In a satisfactory but not outstanding way. The movie was all right, but not great." },
+            { word: "apparent", definition: "Clearly visible or understood; obvious. It was apparent that she was not happy." },
+            { word: "argument", definition: "An exchange of diverging or opposite views, typically a heated or angry one. They had an argument about money." },
+            { word: "ascend", definition: "To go up or climb. We watched the balloon slowly ascend into the sky." },
+            { word: "athletic", definition: "Physically strong, fit, and active. He has a very athletic build." },
+            { word: "autumn", definition: "The season after summer and before winter. The leaves turn brown in autumn." },
+            { word: "awkward", definition: "Causing difficulty; hard to do or deal with. There was an awkward silence after he told the joke." },
+            { word: "balloon", definition: "A brightly colored inflatable rubber bag. She held a red balloon at the party." },
+            { word: "bargain", definition: "An agreement between two or more parties as to what each party will do for the other. I got a good bargain on this coat." },
+            { word: "beautiful", definition: "Pleasing the senses or mind aesthetically. The sunset was beautiful." },
+            { word: "because", definition: "For the reason that; since. I am late because the traffic was bad." },
+            { word: "believe", definition: "To accept something as true; feel sure of the truth of. I believe we can win the game." },
+            { word: "bicycle", definition: "A vehicle composed of two wheels held in a frame one behind the other. He learned to ride a bicycle when he was five." },
+            { word: "business", definition: "A person's regular occupation, profession, or trade. She runs her own business." },
+            { word: "calendar", definition: "A chart or series of pages showing the days, weeks, and months of a particular year. Check the calendar for the date of the meeting." },
+            { word: "camouflage", definition: "The disguising of military personnel, equipment, and installations by painting or covering them to blend in with their surroundings. The lizard's camouflage made it hard to see." },
+            { word: "captain", definition: "The person in command of a ship or aircraft. The captain welcomed us aboard." },
+            { word: "career", definition: "An occupation undertaken for a significant period of a person's life. She is pursuing a career in medicine." },
+            { word: "ceiling", definition: "The upper interior surface of a room. The room has a high ceiling." },
+            { word: "cemetery", definition: "A large burial ground. They visited the cemetery to lay flowers on the grave." },
+            { word: "challenge", definition: "A call to take part in a contest or competition, especially a duel. The difficult puzzle was a real challenge." },
+            { word: "choir", definition: "An organized group of singers, typically one that takes part in church services. The school choir sang beautifully." },
+            { word: "conscience", definition: "An inner feeling acting as a guide to the rightness of one's behavior. Let your conscience be your guide." },
+            { word: "conscious", definition: "Aware of and responding to one's surroundings. The patient was conscious after the surgery." },
+            { word: "cousin", definition: "A child of one's uncle or aunt. My cousin is coming to visit next week." },
+            { word: "criticise", definition: "To indicate the faults of someone or something in a disapproving way. It's easy to criticise but harder to create." },
+            { word: "deceive", definition: "To deliberately cause someone to believe something that is not true. He tried to deceive the police about his whereabouts." },
+            { word: "definitely", definition: "Without doubt; certainly. I will definitely be there tomorrow." },
+            { word: "describe", definition: "To give an account in words of someone or something. Can you describe the man you saw?" },
+            { word: "dessert", definition: "The sweet course eaten at the end of a meal. We had ice cream for dessert." },
+            { word: "different", definition: "Not the same as another or each other; unlike in nature, form, or quality. The two sisters have very different personalities." },
+            { word: "disappear", definition: "To cease to be visible. The magician made the rabbit disappear." },
+            { word: "disappoint", definition: "To fail to fulfill the hopes or expectations of someone. I promise not to disappoint you." },
+            { word: "discipline", definition: "The practice of training people to obey rules or a code of behavior. The school has a strict code of discipline." },
+            { word: "eighth", definition: "Constituting number eight in a sequence. He finished eighth in the race." },
+            { word: "either", definition: "Used before the first of two (or occasionally more) alternatives. You can have either tea or coffee." },
+            { word: "embarrass", definition: "To cause someone to feel awkward, self-conscious, or ashamed. Please don't embarrass me in front of my friends." },
+            { word: "enough", definition: "As much or as many as required. Do we have enough food for everyone?" },
+            { word: "environment", definition: "The surroundings or conditions in which a person, animal, or plant lives. We need to protect the environment." },
+            { word: "especially", definition: "Used to single out one person, thing, or situation over all others. I love ice cream, especially chocolate." },
+            { word: "exaggerate", definition: "To represent something as being larger, greater, better, or worse than it really is. He tends to exaggerate his stories." },
+            { word: "excellent", definition: "Extremely good; outstanding. She did an excellent job on her project." },
+            { word: "exercise", definition: "Activity requiring physical effort, carried out to sustain or improve health and fitness. Regular exercise is important for your health." },
+            { word: "existence", definition: "The fact or state of living or having objective reality. Many people question the existence of aliens." },
+            { word: "experience", definition: "Practical contact with and observation of facts or events. He has a lot of experience in marketing." },
+            { word: "fascinate", definition: "To draw the powerfully absorbing attention of; to interest greatly. Ancient history continues to fascinate me." },
+            { word: "favorite", definition: "Preferred before all others of the same kind. What is your favorite movie?" },
+            { word: "February", definition: "The second month of the year. February is the shortest month." },
+            { word: "finally", definition: "After a long time, typically when there has been difficulty or delay. We finally arrived home at midnight." },
+            { word: "foreign", definition: "Of, from, in, or characteristic of a country or language other than one's own. She speaks three foreign languages." },
+            { word: "forward", definition: "In the direction that one is facing or traveling. Please move forward in the line." },
+            { word: "friend", definition: "A person whom one knows and with whom one has a bond of mutual affection. She is my best friend." },
+            { word: "government", definition: "The governing body of a nation, state, or community. The government announced new policies." },
+            { word: "grammar", definition: "The whole system and structure of a language. Correct grammar is important in writing." },
+            { word: "grateful", definition: "Feeling or showing an appreciation of kindness; thankful. I'm very grateful for your help." },
+            { word: "guarantee", definition: "A formal promise or assurance that certain conditions will be fulfilled. The watch comes with a two-year guarantee." },
+            { word: "guidance", definition: "Advice or information aimed at resolving a problem or difficulty. I asked the teacher for guidance on the project." },
+            { word: "happened", definition: "To take place; occur. No one knew what happened to the missing ship." },
+            { word: "harass", definition: "To subject to aggressive pressure or intimidation. It is not okay to harass someone online." },
+            { word: "height", definition: "The measurement from base to top. The sign shows the maximum height for vehicles." },
+            { word: "humorous", definition: "Causing laughter and amusement; comic. He told a humorous story about his dog." },
+            { word: "immediately", definition: "At once; instantly. Please come here immediately." },
+            { word: "independent", definition: "Free from the control, influence, support, or aid of others. She is a very independent young woman." },
+            { word: "intelligent", definition: "Having or showing a high degree of mental ability. Dolphins are highly intelligent animals." },
+            { word: "interest", definition: "The state of wanting to know or learn about something or someone. She has a great interest in photography." },
+            { word: "interrupt", definition: "To stop the continuous progress of an activity or process. Please don't interrupt me while I'm speaking." },
+            { word: "island", definition: "A piece of land surrounded by water. They took a boat to the remote island." },
+            { word: "jewelry", definition: "Personal ornaments, such as necklaces, rings, or bracelets. She wore her favorite piece of jewelry." },
+            { word: "judgment", definition: "The ability to make considered decisions or come to sensible conclusions. Use your best judgment to solve the problem." },
+            { word: "knowledge", definition: "Facts, information, and skills acquired through experience or education. A little knowledge can be a dangerous thing." },
+            { word: "laboratory", definition: "A room or building equipped for scientific experiments. The scientist worked late in the laboratory." },
+            { word: "language", definition: "The method of human communication, either spoken or written. Learning a new language can be challenging." },
+            { word: "leisure", definition: "Time when one is not working or occupied; free time. What do you do in your leisure time?" },
+            { word: "length", definition: "The measurement or extent of something from end to end. What is the length of the swimming pool?" },
+            { word: "library", definition: "A building or room containing collections of books and periodicals for use or borrowing. I need to return these books to the library." },
+            { word: "lightning", definition: "The occurrence of a natural electrical discharge of very short duration in the atmosphere. The storm was full of thunder and lightning." },
+            { word: "magazine", definition: "A periodical publication containing articles and illustrations. I enjoy reading that science magazine." },
+            { word: "marriage", definition: "The legally or formally recognized union of two people as partners in a personal relationship. Their marriage has lasted for fifty years." },
+            { word: "medicine", definition: "The science or practice of the diagnosis, treatment, and prevention of disease. He is studying to be a doctor of medicine." },
+            { word: "minute", definition: "A period of time equal to sixty seconds. I will be ready in one minute." },
+            { word: "misspell", definition: "To spell a word incorrectly. It is easy to misspell that long word." },
+            { word: "mysterious", definition: "Difficult or impossible to understand, explain, or identify. A mysterious package arrived this morning." },
+            { word: "neighbour", definition: "A person living near or next door to the speaker or person referred to. My neighbour is very friendly." },
+            { word: "noticeable", definition: "Easily seen or noticed; clear or apparent. There was a noticeable improvement in his work." },
+            { word: "occasionally", definition: "At infrequent or irregular intervals; now and then. We occasionally go out for dinner." },
+            { word: "occur", definition: "To happen; take place. An accident involving three cars did occur." },
+            { word: "official", definition: "Relating to an authority or public body and its duties. The official announcement will be made tomorrow." },
+            { word: "opportunity", definition: "A set of circumstances that makes it possible to do something. This is a great opportunity to learn new skills." },
+            { word: "ordinary", definition: "With no special or distinctive features; normal. It was just an ordinary day at the office." },
+            { word: "parallel", definition: "Side by side and having the same distance continuously between them. The two roads are parallel to each other." },
+            { word: "parliament", definition: "The highest legislature, consisting of the sovereign, the House of Lords, and the House of Commons. The new law was passed by parliament." },
+            { word: "particular", definition: "Used to single out an individual member of a specified group or class. Is there a particular restaurant you would like to go to?" },
+            { word: "peaceful", definition: "Free from disturbance; tranquil. We had a peaceful walk in the park." },
+            { word: "people", definition: "Human beings in general or considered collectively. There were many people at the concert." },
+            { word: "physical", definition: "Relating to the body as opposed to the mind. The job requires a lot of physical effort." },
+            { word: "piece", definition: "A part or portion of something. Would you like a piece of cake?" },
+            { word: "possession", definition: "The state of having, owning, or controlling something. The family lost all of their possession in the fire." },
+            { word: "possible", definition: "Able to be done; within the power or capacity of someone or something. It is possible to finish the project by Friday." },
+            { word: "potatoes", definition: "Plural of potato, a starchy plant tuber. I would like some mashed potatoes with my steak." },
+            { word: "pressure", definition: "Continuous physical force exerted on or against an object. The balloon burst under the pressure." },
+            { word: "primitive", definition: "Relating to the earliest age or stage. They discovered primitive tools in the cave." },
+            { word: "principal", definition: "The person with the highest authority in a school. The principal gave a speech at the assembly." },
+            { word: "principle", definition: "A fundamental truth or proposition that serves as the foundation for a system of belief or behavior. It is against my principle to lie." },
+            { word: "privilege", definition: "A special right, advantage, or immunity granted or available only to a particular person or group. Education is a privilege, not a right." },
+            { word: "probably", definition: "Almost certainly; as far as one knows or can tell. I will probably be home late tonight." },
+            { word: "promise", definition: "A declaration or assurance that one will do a particular thing. You should always keep a promise." },
+            { word: "pronunciation", definition: "The way in which a word is pronounced. Her pronunciation is excellent." },
+            { word: "psychology", definition: "The scientific study of the human mind and its functions. She is studying psychology at university." },
+            { word: "publicly", definition: "So as to be seen by other people; in public. He publicly apologized for his comments." },
+            { word: "quarantine", definition: "A state of isolation in which people or animals that have arrived from elsewhere are placed. The ship was held in quarantine." },
+            { word: "question", definition: "A sentence worded so as to elicit information. Do you have any question about the topic?" },
+            { word: "queue", definition: "A line or sequence of people or vehicles awaiting their turn to be attended to or to proceed. We had to wait in a long queue for tickets." },
+            { word: "realise", definition: "To become fully aware of something as a fact. I didn't realise how late it was." },
+            { word: "really", definition: "In actual fact, as opposed to what is said or imagined. He is not really angry, just pretending." },
+            { word: "receipt", definition: "A written statement confirming that something has been paid for or that goods have been received. Please keep your receipt for returns." },
+            { word: "receive", definition: "To be given, presented with, or paid something. Did you receive my email?" },
+            { word: "recognise", definition: "To identify someone or something from having encountered them before. I didn't recognise you with your new haircut." },
+            { word: "recommend", definition: "To put forward someone or something with approval as being suitable for a particular purpose or role. I would recommend this book to anyone." },
+            { word: "relevant", definition: "Closely connected or appropriate to what is being done or considered. Please keep your comments relevant to the discussion." },
+            { word: "restaurant", definition: "A place where people pay to sit and eat meals that are cooked and served on the premises. Let's go to that new Italian restaurant." },
+            { word: "rhyme", definition: "Correspondence of sound between words or the endings of words. Can you think of a rhyme for 'orange'?" },
+            { word: "rhythm", definition: "A strong, regular repeated pattern of movement or sound. The song has a great rhythm." },
+            { word: "ridiculous", definition: "Deserving or inviting derision or mockery; absurd. He looked ridiculous in that tiny hat." },
+            { word: "sandwich", definition: "An item of food consisting of two pieces of bread with a filling between them. I packed a turkey sandwich for lunch." },
+            { word: "schedule", definition: "A plan for carrying out a process or procedure, giving lists of intended events and times. My schedule is very busy this week." },
+            { word: "science", definition: "The intellectual and practical activity encompassing the systematic study of the structure and behavior of the physical and natural world. My favorite subject in school is science." },
+            { word: "scissors", definition: "An instrument used for cutting cloth and paper, consisting of two blades. I need a pair of scissors to cut this string." },
+            { word: "separate", definition: "Forming or viewed as a distinct entity; not joined or united with another. Please keep the two groups separate." },
+            { word: "sincerely", definition: "In a sincere or genuine way. He sincerely apologized for his mistake." },
+            { word: "soldier", definition: "A person who serves in an army. The brave soldier was honored for his service." },
+            { word: "stomach", definition: "The internal organ in which the major part of the digestion of food occurs. My stomach hurts after eating too much candy." },
+            { word: "straight", definition: "Extending or moving uniformly in one direction only. Draw a straight line on the paper." },
+            { word: "strength", definition: "The quality or state of being physically strong. It takes a lot of strength to lift that box." },
+            { word: "success", definition: "The accomplishment of an aim or purpose. Hard work is the key to success." },
+            { word: "surprise", definition: "An unexpected or astonishing event, fact, or thing. The party was a complete surprise." },
+            { word: "technique", definition: "A skillful or efficient way of doing or achieving something. The artist has a unique painting technique." },
+            { word: "temperature", definition: "The degree or intensity of heat present in a substance or object. The temperature outside is very high today." },
+            { word: "their", definition: "Belonging to or associated with the people or things previously mentioned. The students left their books in the classroom." },
+            { word: "there", definition: "In, at, or to that place or position. Put the box over there." },
+            { word: "they're", definition: "Contraction of 'they are'. They're going to the park." },
+            { word: "thorough", definition: "Complete with regard to every detail. The police conducted a thorough investigation." },
+            { word: "though", definition: "Despite the fact that; although. Though it was raining, we went for a walk." },
+            { word: "thought", definition: "An idea or opinion produced by thinking. I had a sudden thought about the problem." },
+            { word: "through", definition: "Moving in one side and out of the other side of an opening. We walked through the forest." },
+            { word: "tomorrow", definition: "The day after today. The meeting is scheduled for tomorrow morning." },
+            { word: "tongue", definition: "The fleshy muscular organ in the mouth, used for tasting, licking, and swallowing. I burned my tongue on the hot soup." },
+            { word: "truly", definition: "In a truthful way. I am truly sorry for what happened." },
+            { word: "unforgettable", definition: "Impossible to forget; very memorable. The trip was an unforgettable experience." },
+            { word: "until", definition: "Up to the point in time or the event mentioned. We waited until the rain stopped." },
+            { word: "unusual", definition: "Not habitually or commonly occurring or done. It is unusual to see snow here in April." },
+            { word: "useful", definition: "Able to be used for a practical purpose or in several ways. This multi-tool is very useful." },
+            { word: "usually", definition: "Under normal conditions; generally. I usually wake up at 7 AM." },
+            { word: "vacuum", definition: "A space entirely devoid of matter. The astronaut floated in the vacuum of space." },
+            { word: "vegetable", definition: "A plant or part of a plant used as food. It is important to eat a lot of vegetable." },
+            { word: "vehicle", definition: "A thing used for transporting people or goods, especially on land. A car is a type of vehicle." },
+            { word: "villain", definition: "A character whose evil actions or motives are important to the plot. The villain was defeated at the end of the story." },
+            { word: "weather", definition: "The state of the atmosphere at a place and time as regards heat, dryness, sunshine, wind, rain, etc. The weather is beautiful today." },
+            { word: "Wednesday", definition: "The day of the week before Thursday and following Tuesday. We have a meeting every Wednesday." },
+            { word: "weird", definition: "Suggesting something supernatural; uncanny. I heard a weird noise downstairs." },
+            { word: "whether", definition: "Expressing a doubt or choice between alternatives. I don't know whether to go or not." },
+            { word: "which", definition: "Asking for information specifying one or more people or things from a definite set. Which color do you prefer?" },
+            { word: "woman", definition: "An adult female human being. That woman is a talented scientist." },
+            { word: "writing", definition: "The activity or skill of marking coherent words on paper and composing text. Her writing has improved a lot this year." },
+            { word: "yacht", definition: "A medium-sized sailing boat equipped for cruising or racing. They sailed their yacht across the ocean." },
+            { word: "yesterday", definition: "On the day before today. I finished the book yesterday." }
+        ];
+
+        const ridiculousPrizes = [
+            "a three-legged unicorn", "a lifetime supply of invisible ink", "a self-peeling banana",
+            "a pet rock that knows how to play dead", "a hat that tells bad jokes", "a map to a treasure that doesn't exist",
+            "a left-handed smoke shifter", "a bucket of steam", "a solar-powered torch",
+            "a subscription to a magazine about clouds", "a rubber chicken that speaks fluent French", "a silent whistle",
+            "an anti-gravity pencil", "a pair of square-wheeled roller skates", "a cheese-scented air freshener",
+            "a book on how to talk to plants", "a yodelling pickle", "a diploma from the School of Mime",
+            "a jar of dehydrated water", "a boomerang that never comes back", "a singing toaster",
+            "a box of assorted left socks", "a pillow that tells you when you're dreaming",
+            "a fork with a built-in fan to cool your food", "a tiny giraffe that fits in your pocket", "a bottomless cup of coffee",
+            "a keyboard with only the letter 'A'", "a cloud-seeding kit for your backyard",
+            "a squirrel-sized tuxedo", "a teleportation device (one-way ticket to next Tuesday)"
+        ];
+
+
+        // --- STATE ---
+        let totalPoints = 0;
+
+        // --- DOM ELEMENTS ---
+        const setupView = document.getElementById('setup-view');
+        const quizView = document.getElementById('quiz-view');
+        const wordCountInput = document.getElementById('word-count');
+        const startBtn = document.getElementById('start-btn');
+        const checkBtn = document.getElementById('check-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const quizContainer = document.getElementById('quiz-container');
+        const pointsDisplay = document.getElementById('points-display');
+        const darkModeToggle = document.getElementById('dark-mode-toggle');
+        const themeIconSun = document.getElementById('theme-icon-sun');
+        const themeIconMoon = document.getElementById('theme-icon-moon');
+
+        // --- DARK MODE LOGIC ---
+        function updateThemeIcon() {
+            if (document.documentElement.classList.contains('dark')) {
+                themeIconSun.classList.remove('hidden');
+                themeIconMoon.classList.add('hidden');
+            } else {
+                themeIconSun.classList.add('hidden');
+                themeIconMoon.classList.remove('hidden');
+            }
+        }
+
+        darkModeToggle.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            if (document.documentElement.classList.contains('dark')) {
+                localStorage.theme = 'dark';
+            } else {
+                localStorage.theme = 'light';
+            }
+            updateThemeIcon();
+        });
+
+        // Initialize theme icon on load
+        updateThemeIcon();
+
+        // --- FUNCTIONS ---
+        function createMisspelling(word) {
+            if (word.length < 4) return word;
+            const chars = word.split('');
+            const strategy = Math.floor(Math.random() * 4);
+            if (strategy === 0) { // Remove a double letter
+                for (let i = 0; i < chars.length - 1; i++) {
+                    if (chars[i].toLowerCase() === chars[i+1].toLowerCase()) {
+                        chars.splice(i, 1);
+                        return chars.join('');
+                    }
+                }
+            }
+            if (strategy === 1) { // Swap 'ie' and 'ei'
+                const ieIndex = word.toLowerCase().indexOf('ie');
+                if (ieIndex > -1) return word.slice(0, ieIndex) + 'ei' + word.slice(ieIndex + 2);
+                const eiIndex = word.toLowerCase().indexOf('ei');
+                if (eiIndex > -1) return word.slice(0, eiIndex) + 'ie' + word.slice(eiIndex + 2);
+            }
+            if (strategy === 2) { // Swap 'a' and 'e'
+                 if (word.includes('ara')) return word.replace('ara', 'era');
+                 if (word.includes('era')) return word.replace('era', 'ara');
+            }
+            // Fallback: Swap adjacent letters
+            const swapIndex = Math.floor(Math.random() * (chars.length - 2));
+            if(chars[swapIndex] !== chars[swapIndex+1]) {
+                 [chars[swapIndex], chars[swapIndex + 1]] = [chars[swapIndex + 1], chars[swapIndex]];
+                 return chars.join('');
+            }
+            return createMisspelling(word);
+        }
+
+        function generateQuiz() {
+            let count = parseInt(wordCountInput.value);
+            if (isNaN(count) || count < 1 || count > wordData.length) {
+                alert(`Please enter a number between 1 and ${wordData.length}.`);
+                return;
+            }
+            count = Math.min(count, wordData.length);
+            
+            // **FIXED**: Using Fisher-Yates shuffle for true randomness
+            const shuffledData = [...wordData];
+            let currentIndex = shuffledData.length;
+            let randomIndex;
+
+            // While there remain elements to shuffle.
+            while (currentIndex != 0) {
+                // Pick a remaining element.
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+
+                // And swap it with the current element.
+                [shuffledData[currentIndex], shuffledData[randomIndex]] = [
+                shuffledData[randomIndex], shuffledData[currentIndex]];
+            }
+
+            const selectedItems = shuffledData.slice(0, count);
+
+            quizContainer.innerHTML = ''; 
+            pointsDisplay.classList.add('hidden'); // Hide points on new quiz
+
+            selectedItems.forEach((item, index) => {
+                const misspelledWord = createMisspelling(item.word);
+                const definition = item.definition.replace(new RegExp(item.word, 'gi'), `<strong class="text-red-600 font-bold">${misspelledWord}</strong>`);
+
+                const quizItemHTML = `
+                    <div class="sm:flex sm:items-center sm:gap-4">
+                        <p class="definition sm:w-2/3">
+                           ${index + 1}. ${definition}
+                        </p>
+                        <div class="mt-2 sm:mt-0 sm:w-1/3 relative">
+                             <input type="text"
+                                    class="w-full border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-lg p-2 transition focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                    data-correct-answer="${item.word}"
+                                    aria-label="Enter correct spelling for word ${index + 1}">
+                            <span class="feedback-icon absolute right-2 top-1/2 -translate-y-1/2 hidden"></span>
+                            <p class="correct-answer-text text-sm text-green-600 dark:text-green-400 mt-1 hidden"></p>
+                        </div>
+                    </div>
+                `;
+                quizContainer.innerHTML += quizItemHTML;
+            });
+            
+            setupView.classList.add('hidden');
+            quizView.classList.remove('hidden');
+            checkBtn.classList.remove('hidden');
+            resetBtn.classList.add('hidden');
+        }
+
+        function checkAnswers() {
+            const inputs = quizContainer.querySelectorAll('input[type="text"]');
+            let correctCount = 0;
+            
+            inputs.forEach(input => {
+                const userAnswer = input.value.trim().toLowerCase();
+                const correctAnswer = input.dataset.correctAnswer.toLowerCase();
+                const icon = input.nextElementSibling;
+                const correctText = icon.nextElementSibling;
+
+                input.disabled = true; 
+
+                if (userAnswer === correctAnswer) {
+                    input.classList.add('feedback-correct');
+                    icon.innerHTML = `<svg class="icon text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+                    correctCount++;
+                } else {
+                    input.classList.add('feedback-incorrect');
+                    icon.innerHTML = `<svg class="icon text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>`;
+                    correctText.textContent = `Correct: ${input.dataset.correctAnswer}`;
+                    correctText.classList.remove('hidden');
+                }
+                icon.classList.remove('hidden');
+            });
+            
+            if (correctCount === inputs.length) {
+                const randomPoints = Math.floor(Math.random() * (9999 - 5000 + 1)) + 5000;
+                totalPoints += randomPoints;
+
+                const prize = ridiculousPrizes[Math.floor(Math.random() * ridiculousPrizes.length)];
+                
+                const pointsP = pointsDisplay.querySelectorAll('p')[0];
+                const prizeP = pointsDisplay.querySelectorAll('p')[1];
+
+                pointsP.textContent = `🎉 Perfect! You earned ${randomPoints.toLocaleString()} points! Your total is now ${totalPoints.toLocaleString()}.`;
+                prizeP.textContent = `When you reach 10 million points, you could win ${prize}!`;
+
+                pointsDisplay.classList.remove('hidden');
+            }
+
+            checkBtn.classList.add('hidden');
+            resetBtn.classList.remove('hidden');
+        }
+
+        function resetQuiz() {
+            quizView.classList.add('hidden');
+            setupView.classList.remove('hidden');
+            quizContainer.innerHTML = '';
+        }
+
+        // --- EVENT LISTENERS ---
+        startBtn.addEventListener('click', generateQuiz);
+        checkBtn.addEventListener('click', checkAnswers);
+        resetBtn.addEventListener('click', resetQuiz);
+    </script>
+</body>
+</html>
+
